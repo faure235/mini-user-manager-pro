@@ -1,92 +1,83 @@
-// src/App.jsx
-
-import { useState } from 'react';
-import Header from './components/Header';
-import UserCard from './components/UserCard';
-import Counter from './components/Counter';
-import UserList from './components/UserList';
-import ApiUsers from './components/ApiUsers';
-import './App.css';
+﻿import { useState, useEffect } from 'react';
+import Header from './components/common/Header';
+import DarkModeToggle from './components/common/DarkModeToggle';
+import UserList from './components/users/UserList';
+import UserForm from './components/users/UserForm';
+import SearchBar from './components/users/SearchBar';
+import Pagination from './components/pagination/Pagination';
+import LoadingSpinner from './components/common/LoadingSpinner';
+import { fetchUsers } from './services/api';
+import useLocalStorage from './hooks/useLocalStorage';
+import useDebounce from './hooks/useDebounce';
 
 function App() {
-  const [darkMode, setDarkMode] = useState(false);
+  const [users, setUsers] = useState([]);
+  const [filteredUsers, setFilteredUsers] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [searchTerm, setSearchTerm] = useState('');
+  const debouncedSearch = useDebounce(searchTerm, 300);
+  const [darkMode, setDarkMode] = useLocalStorage('darkMode', false);
+  const [currentPage, setCurrentPage] = useState(1);
+  const itemsPerPage = 6;
 
- const toggleDarkMode = () => {
-  setDarkMode(!darkMode);
-  
-  if (!darkMode) {
-    // Mode sombre ACTIVÉ
-    document.body.style.backgroundColor = '#1a1a2e';
-    document.body.style.color = '#ffffff';
-    
-    // Changer la couleur de TOUTES les cartes
-    const allCards = document.querySelectorAll('.user-card, [class*="card"], .api-user-card');
-    allCards.forEach(card => {
-      card.style.backgroundColor = '#2d2d44';
-      card.style.color = '#ffffff';
-      card.style.borderColor = '#64b5f6';
-    });
-    
-    // Changer la couleur des sections
-    const sections = document.querySelectorAll('.section');
-    sections.forEach(section => {
-      section.style.backgroundColor = 'rgba(255,255,255,0.1)';
-      section.style.color = '#ffffff';
-    });
-  } else {
-    // Mode sombre DÉSACTIVÉ (mode clair)
-    document.body.style.backgroundColor = '#ffffff';
-    document.body.style.color = '#000000';
-    
-    // Restaurer les couleurs normales des cartes
-    const allCards = document.querySelectorAll('.user-card');
-    allCards.forEach(card => {
-      card.style.backgroundColor = '';
-      card.style.color = '#000000';
-    });
-    
-    // Restaurer les sections
-    const sections = document.querySelectorAll('.section');
-    sections.forEach(section => {
-      section.style.backgroundColor = '';
-      section.style.color = '#000000';
-    });
-  }
-};
+  useEffect(() => {
+    const loadData = async () => {
+      try {
+        setLoading(true);
+        const savedUsers = localStorage.getItem('app_users');
+        if (savedUsers) {
+          setUsers(JSON.parse(savedUsers));
+        } else {
+          const apiUsers = await fetchUsers();
+          setUsers(apiUsers);
+          localStorage.setItem('app_users', JSON.stringify(apiUsers));
+        }
+      } catch (err) {
+        setError(err.message);
+      } finally {
+        setLoading(false);
+      }
+    };
+    loadData();
+  }, []);
+
+  useEffect(() => {
+    if (users.length > 0) localStorage.setItem('app_users', JSON.stringify(users));
+  }, [users]);
+
+  useEffect(() => {
+    const filtered = users.filter(user =>
+      user.name.toLowerCase().includes(debouncedSearch.toLowerCase()) ||
+      user.email.toLowerCase().includes(debouncedSearch.toLowerCase())
+    );
+    setFilteredUsers(filtered);
+    setCurrentPage(1);
+  }, [users, debouncedSearch]);
+
+  const addUser = (newUser) => setUsers(prev => [{ ...newUser, id: Date.now() }, ...prev]);
+  const deleteUser = (id) => { if (window.confirm('Supprimer ?')) setUsers(prev => prev.filter(u => u.id !== id)); };
+  const updateUser = (updatedUser) => setUsers(prev => prev.map(u => u.id === updatedUser.id ? updatedUser : u));
+
+  const indexOfLast = currentPage * itemsPerPage;
+  const indexOfFirst = indexOfLast - itemsPerPage;
+  const currentUsers = filteredUsers.slice(indexOfFirst, indexOfLast);
+  const totalPages = Math.ceil(filteredUsers.length / itemsPerPage);
+
+  if (loading) return <LoadingSpinner />;
+  if (error) return <div className="error-container">❌ {error}</div>;
 
   return (
-    <div className="app-container">
-      <button onClick={toggleDarkMode} className="dark-mode-btn">
-        {darkMode ? '☀️ Mode Clair' : '🌙 Mode Sombre'}
-      </button>
+    <div className={`app ${darkMode ? 'dark-mode' : ''}`}>
       <Header />
-      
-      <div className="container">
-        <section className="section">
-          <h2>🎴 Profils utilisateurs</h2>
-          <div className="cards-container">
-            <UserCard name="Ali" email="ali@email.com" city="Casablanca" phone="06 12 34 56 78" />
-            <UserCard name="Sara" email="sara@email.com" city="Rabat" phone="06 98 76 54 32" />
-            <UserCard name="Karim" email="karim@email.com" city="Tanger" phone="06 55 55 55 55" />
-          </div>
-        </section>
-
-        <section className="section">
-          <Counter />
-        </section>
-
-        <section className="section">
-          <UserList />
-        </section>
-
-        <section className="section">
-          <ApiUsers />
-        </section>
+      <div className="controls">
+        <DarkModeToggle darkMode={darkMode} setDarkMode={setDarkMode} />
+        <SearchBar searchTerm={searchTerm} setSearchTerm={setSearchTerm} />
       </div>
-
-      <footer className="footer">
-        <p>© 2025 Mini User Manager - TP React.js</p>
-      </footer>
+      <UserForm onAdd={addUser} existingEmails={users.map(u => u.email)} />
+      <UserList users={currentUsers} onDelete={deleteUser} onUpdate={updateUser} />
+      {totalPages > 1 && <Pagination currentPage={currentPage} totalPages={totalPages} onPageChange={setCurrentPage} />}
+      <div className="info-bar">👥 {filteredUsers.length} utilisateur(s) trouvé(s) sur {users.length} total</div>
     </div>
   );
 }

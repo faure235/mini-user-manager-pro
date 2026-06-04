@@ -1,0 +1,6 @@
+﻿.dark-mode { background: #121826; color: #e2e8f0; }
+.dark-mode .user-card, .dark-mode .user-form, .dark-mode .search-bar, .dark-mode .pagination button { background: #1e293b; color: #e2e8f0; border-color: #334155; }
+.dark-mode .app-header { background: linear-gradient(135deg, #0f172a, #020617); }
+.dark-mode input { background: #0f172a; color: white; border-color: #334155; }
+.dark-mode button:not(.dark-toggle) { background: #2d3748; }
+.dark-mode button:not(.dark-toggle):hover { background: #4a5568; }
